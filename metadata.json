@@ -1,0 +1,6 @@
+{
+  "name": "산림재난대응단 무사고 현황판 & 안전교육",
+  "description": "산림재난대응단 실시간 무사고 카운터, 조직 소개, 현장 안전 작업 매뉴얼 모바일 포털",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

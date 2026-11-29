@@ -1,0 +1,337 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 1. Hardened Global Primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDateKey(dateKey) {
+      return dateKey is string && dateKey.size() == 10 && dateKey.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    // Single admin account only (zero DB reads - safe for list queries)
+    function isAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'aiya1440@gmail.com';
+    }
+
+    // 2. Entity Validation Blueprints
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.displayName is string && data.displayName.size() <= 80
+        && data.role is string && data.role == 'member'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMemberRecord(data, userId) {
+      return data.keys().hasAll(['uid', 'name', 'firstLoginAt', 'lastLoginAt'])
+        && data.keys().hasOnly(['uid', 'name', 'firstLoginAt', 'lastLoginAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.firstLoginAt is timestamp
+        && data.lastLoginAt is timestamp;
+    }
+
+    function isValidUserPreferences(data, userId) {
+      return data.keys().hasAll(['uid', 'memberName', 'selectedManualId', 'activeTab', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'memberName', 'selectedManualId', 'activeTab', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.memberName is string && data.memberName.size() <= 6
+        && data.selectedManualId is string && data.selectedManualId in ['chainsaw', 'wildfire', 'logging', 'gear', 'health']
+        && data.activeTab is string && data.activeTab in ['counter', 'intro', 'manual']
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChecklistArray(list) {
+      return list is list
+        && list.size() <= 5
+        && list.hasOnly(['check-1', 'check-2', 'check-3', 'check-4', 'check-5'])
+        && (list.size() == 0 || (list[0] is string && list[0].size() <= 16));
+    }
+
+    function isValidDailyChecklist(data, userId, dateKey) {
+      return data.keys().hasAll(['uid', 'dateKey', 'checkedIds', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'dateKey', 'checkedIds', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.dateKey is string && data.dateKey == dateKey && isValidDateKey(data.dateKey)
+        && isValidChecklistArray(data.checkedIds)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDailyPledge(data, userId, dateKey) {
+      return data.keys().hasAll(['uid', 'dateKey', 'memberName', 'timeLabel', 'checkedIds', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'dateKey', 'memberName', 'timeLabel', 'checkedIds', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.dateKey is string && data.dateKey == dateKey && isValidDateKey(data.dateKey)
+        && data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 6
+        && data.timeLabel is string && data.timeLabel.size() >= 1 && data.timeLabel.size() <= 20
+        && data.checkedIds is list
+        && data.checkedIds.size() == 5
+        && data.checkedIds.hasAll(['check-1', 'check-2', 'check-3', 'check-4', 'check-5'])
+        && data.checkedIds.hasOnly(['check-1', 'check-2', 'check-3', 'check-4', 'check-5'])
+        && data.checkedIds[0] is string && data.checkedIds[0].size() <= 16
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDailySummary(data, dateKey) {
+      return data.keys().hasAll(['dateKey', 'pledgeCount', 'recentNames', 'lastMemberName', 'lastPledgeTime', 'updatedAt'])
+        && data.keys().hasOnly(['dateKey', 'pledgeCount', 'recentNames', 'lastMemberName', 'lastPledgeTime', 'updatedAt'])
+        && data.dateKey is string && data.dateKey == dateKey && isValidDateKey(data.dateKey)
+        && data.pledgeCount is int && data.pledgeCount >= 1 && data.pledgeCount <= 500
+        && data.recentNames is list
+        && data.recentNames.size() >= 1 && data.recentNames.size() <= 20
+        && data.recentNames[0] is string && data.recentNames[0].size() >= 1 && data.recentNames[0].size() <= 29
+        && data.lastMemberName is string && data.lastMemberName.size() >= 1 && data.lastMemberName.size() <= 6
+        && data.lastPledgeTime is string && data.lastPledgeTime.size() >= 1 && data.lastPledgeTime.size() <= 20
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSafetyBoard(data) {
+      return data.keys().hasAll(['baseAccidentDate', 'baseDateLabel', 'targetGoalDays', 'updatedByUid', 'updatedByName', 'updatedAt'])
+        && data.keys().hasOnly(['baseAccidentDate', 'baseDateLabel', 'targetGoalDays', 'updatedByUid', 'updatedByName', 'updatedAt'])
+        && data.baseAccidentDate is string
+        && data.baseAccidentDate.size() >= 20 && data.baseAccidentDate.size() <= 32
+        && data.baseAccidentDate.matches('^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\+09:00|Z)$')
+        && data.baseDateLabel is string && data.baseDateLabel.size() >= 4 && data.baseDateLabel.size() <= 50
+        && data.targetGoalDays is int && data.targetGoalDays >= 1 && data.targetGoalDays <= 3650
+        && data.updatedByUid is string && isValidId(data.updatedByUid)
+        && data.updatedByName is string && data.updatedByName.size() >= 1 && data.updatedByName.size() <= 40
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUsageStats(data, dateKey) {
+      return data.keys().hasAll(['dateKey', 'pageViews', 'counterViews', 'introViews', 'manualViews', 'audioPlays', 'updatedAt'])
+        && data.keys().hasOnly(['dateKey', 'pageViews', 'counterViews', 'introViews', 'manualViews', 'audioPlays', 'updatedAt'])
+        && data.dateKey is string && data.dateKey == dateKey && isValidDateKey(data.dateKey)
+        && data.pageViews is int && data.pageViews >= 0 && data.pageViews <= 1000000
+        && data.counterViews is int && data.counterViews >= 0 && data.counterViews <= 1000000
+        && data.introViews is int && data.introViews >= 0 && data.introViews <= 1000000
+        && data.manualViews is int && data.manualViews >= 0 && data.manualViews <= 1000000
+        && data.audioPlays is int && data.audioPlays >= 0 && data.audioPlays <= 1000000
+        && data.updatedAt is timestamp;
+    }
+
+    // 3. Collections & Subcollections
+    match /admins/{adminUid} {
+      allow read, write: if false;
+    }
+
+    match /members/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidMemberRecord(incoming(), userId)
+        && incoming().firstLoginAt == request.time
+        && incoming().lastLoginAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidMemberRecord(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().firstLoginAt == existing().firstLoginAt
+        && incoming().lastLoginAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'lastLoginAt']);
+      allow delete: if isValidId(userId) && isAdmin() && userId != request.auth.uid;
+    }
+
+    match /test/{docId} {
+      allow get: if isValidId(docId) && docId == 'connection';
+      allow list, write: if false;
+    }
+
+    match /users/{userId}/private/{docId} {
+      allow get: if isValidId(userId) && isValidId(docId) && docId == 'profile' && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId) && isValidId(docId) && docId == 'profile'
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isValidId(docId) && docId == 'profile'
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().role == existing().role
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'updatedAt']);
+      allow delete: if isValidId(userId) && isValidId(docId) && docId == 'profile' && isAdmin() && userId != request.auth.uid;
+    }
+
+    match /users/{userId}/preferences/{prefId} {
+      allow get: if isValidId(userId) && isValidId(prefId) && prefId == 'settings' && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId) && isValidId(prefId) && prefId == 'settings'
+        && isOwner(userId)
+        && isValidUserPreferences(incoming(), userId)
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isValidId(prefId) && prefId == 'settings'
+        && isOwner(userId)
+        && isValidUserPreferences(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['memberName', 'selectedManualId', 'activeTab', 'updatedAt']);
+      allow delete: if isValidId(userId) && isValidId(prefId) && prefId == 'settings' && isAdmin() && userId != request.auth.uid;
+    }
+
+    match /users/{userId}/dailyChecklists/{dateKey} {
+      allow get: if isValidId(userId) && isValidDateKey(dateKey) && isOwner(userId);
+      allow list: if isOwner(userId) && existing().uid == request.auth.uid;
+      allow create: if isValidId(userId) && isValidDateKey(dateKey)
+        && isOwner(userId)
+        && isValidDailyChecklist(incoming(), userId, dateKey)
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isValidDateKey(dateKey)
+        && isOwner(userId)
+        && isValidDailyChecklist(incoming(), userId, dateKey)
+        && incoming().uid == existing().uid
+        && incoming().dateKey == existing().dateKey
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['checkedIds', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /users/{userId}/dailyPledges/{dateKey} {
+      allow get: if isValidId(userId) && isValidDateKey(dateKey) && isOwner(userId);
+      allow list: if isOwner(userId) && existing().uid == request.auth.uid;
+      allow create: if isValidId(userId) && isValidDateKey(dateKey)
+        && isOwner(userId)
+        && isValidDailyPledge(incoming(), userId, dateKey)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/dailySummaries/$(dateKey)/pledges/$(userId));
+      allow update: if isValidId(userId) && isValidDateKey(dateKey)
+        && isOwner(userId)
+        && isValidDailyPledge(incoming(), userId, dateKey)
+        && incoming().uid == existing().uid
+        && incoming().dateKey == existing().dateKey
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['memberName', 'timeLabel', 'checkedIds', 'updatedAt'])
+        && existsAfter(/databases/$(database)/documents/dailySummaries/$(dateKey)/pledges/$(userId));
+      allow delete: if isValidId(userId) && isValidDateKey(dateKey) && isAdmin();
+    }
+
+    match /dailySummaries/{dateKey} {
+      allow get: if isValidDateKey(dateKey) && isVerifiedUser();
+      allow list: if isAdmin();
+      allow create: if isValidDateKey(dateKey)
+        && isVerifiedUser()
+        && isValidDailySummary(incoming(), dateKey)
+        && incoming().pledgeCount == 1
+        && incoming().recentNames.size() == 1
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/dailySummaries/$(dateKey)/pledges/$(request.auth.uid));
+      allow update: if isValidDateKey(dateKey)
+        && isVerifiedUser()
+        && isValidDailySummary(incoming(), dateKey)
+        && incoming().dateKey == existing().dateKey
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() || (
+            incoming().diff(existing()).affectedKeys().hasOnly(['pledgeCount', 'recentNames', 'lastMemberName', 'lastPledgeTime', 'updatedAt'])
+            && existsAfter(/databases/$(database)/documents/dailySummaries/$(dateKey)/pledges/$(request.auth.uid))
+            && (
+              (!exists(/databases/$(database)/documents/dailySummaries/$(dateKey)/pledges/$(request.auth.uid)) && incoming().pledgeCount == existing().pledgeCount + 1)
+              || (exists(/databases/$(database)/documents/dailySummaries/$(dateKey)/pledges/$(request.auth.uid)) && incoming().pledgeCount == existing().pledgeCount)
+            )
+          )
+        );
+      allow delete: if isValidDateKey(dateKey) && isAdmin();
+
+      match /pledges/{pledgeUid} {
+        allow get: if isValidDateKey(dateKey) && isValidId(pledgeUid) && (isOwner(pledgeUid) || isAdmin());
+        allow list: if isAdmin() || (isVerifiedUser() && existing().uid == request.auth.uid);
+        allow create: if isValidDateKey(dateKey) && isValidId(pledgeUid)
+          && isOwner(pledgeUid)
+          && isValidDailyPledge(incoming(), pledgeUid, dateKey)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/dailySummaries/$(dateKey));
+        allow update: if isValidDateKey(dateKey) && isValidId(pledgeUid)
+          && isOwner(pledgeUid)
+          && isValidDailyPledge(incoming(), pledgeUid, dateKey)
+          && incoming().uid == existing().uid
+          && incoming().dateKey == existing().dateKey
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['memberName', 'timeLabel', 'checkedIds', 'updatedAt'])
+          && existsAfter(/databases/$(database)/documents/dailySummaries/$(dateKey));
+        allow delete: if isValidDateKey(dateKey) && isValidId(pledgeUid) && isAdmin();
+      }
+    }
+
+    match /safetyBoard/{boardId} {
+      allow get: if isValidId(boardId) && boardId == 'current';
+      allow list: if false;
+      allow create: if isValidId(boardId) && boardId == 'current'
+        && isAdmin()
+        && isValidSafetyBoard(incoming())
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(boardId) && boardId == 'current'
+        && isAdmin()
+        && isValidSafetyBoard(incoming())
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['baseAccidentDate', 'baseDateLabel', 'targetGoalDays', 'updatedByUid', 'updatedByName', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /usageStats/{dateKey} {
+      allow get: if isValidDateKey(dateKey) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidDateKey(dateKey)
+        && isVerifiedUser()
+        && isValidUsageStats(incoming(), dateKey)
+        && incoming().pageViews <= 1
+        && incoming().counterViews <= 1
+        && incoming().introViews <= 1
+        && incoming().manualViews <= 1
+        && incoming().audioPlays <= 1
+        && incoming().updatedAt == request.time;
+      allow update: if isValidDateKey(dateKey)
+        && isVerifiedUser()
+        && isValidUsageStats(incoming(), dateKey)
+        && incoming().dateKey == existing().dateKey
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['pageViews', 'counterViews', 'introViews', 'manualViews', 'audioPlays', 'updatedAt'])
+        && incoming().pageViews >= existing().pageViews && incoming().pageViews <= existing().pageViews + 1
+        && incoming().counterViews >= existing().counterViews && incoming().counterViews <= existing().counterViews + 1
+        && incoming().introViews >= existing().introViews && incoming().introViews <= existing().introViews + 1
+        && incoming().manualViews >= existing().manualViews && incoming().manualViews <= existing().manualViews + 1
+        && incoming().audioPlays >= existing().audioPlays && incoming().audioPlays <= existing().audioPlays + 1;
+      allow delete: if isValidDateKey(dateKey) && isAdmin();
+    }
+  }
+}

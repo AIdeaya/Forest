@@ -1,0 +1,298 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile isolated per user",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128,
+          "description": "Firebase Auth UID"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Authenticated Google email"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Google account display name"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["member"],
+          "description": "Base member role"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Profile creation server timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Profile update server timestamp"
+        }
+      },
+      "required": ["uid", "email", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "MemberRecord": {
+      "title": "MemberRecord",
+      "description": "Non-PII member directory record storing name and first/last login timestamps (readable only by owner or admin)",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128,
+          "description": "Firebase Auth UID"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Member display name (no email PII)"
+        },
+        "firstLoginAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable timestamp of the member's first verified login"
+        },
+        "lastLoginAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp of the member's most recent login"
+        }
+      },
+      "required": ["uid", "name", "firstLoginAt", "lastLoginAt"]
+    },
+    "UserPreferences": {
+      "title": "UserPreferences",
+      "description": "Per-user UI preferences and saved team member name",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "memberName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 6
+        },
+        "selectedManualId": {
+          "type": "string",
+          "enum": ["chainsaw", "wildfire", "logging", "gear", "health"]
+        },
+        "activeTab": {
+          "type": "string",
+          "enum": ["counter", "intro", "manual"]
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "memberName", "selectedManualId", "activeTab", "updatedAt"]
+    },
+    "DailyChecklist": {
+      "title": "DailyChecklist",
+      "description": "Daily pre-dispatch 5-item safety checklist state for a member",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "dateKey": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "maxLength": 10
+        },
+        "checkedIds": {
+          "type": "array",
+          "description": "List of checked safety rule IDs (max 5)"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "dateKey", "checkedIds", "updatedAt"]
+    },
+    "DailyPledge": {
+      "title": "DailyPledge",
+      "description": "Daily safety pledge record completed after checking all 5 safety rules",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "dateKey": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "maxLength": 10
+        },
+        "memberName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 6
+        },
+        "timeLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "checkedIds": {
+          "type": "array",
+          "description": "All 5 checked safety rule IDs"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "dateKey", "memberName", "timeLabel", "checkedIds", "createdAt", "updatedAt"]
+    },
+    "DailySummary": {
+      "title": "DailySummary",
+      "description": "Aggregated team-wide daily safety pledge count and recent non-PII display badges",
+      "type": "object",
+      "properties": {
+        "dateKey": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "maxLength": 10
+        },
+        "pledgeCount": {
+          "type": "integer"
+        },
+        "recentNames": {
+          "type": "array",
+          "description": "Bounded list (max 20) of non-PII member display badges"
+        },
+        "lastMemberName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 6
+        },
+        "lastPledgeTime": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["dateKey", "pledgeCount", "recentNames", "lastMemberName", "lastPledgeTime", "updatedAt"]
+    },
+    "SafetyBoard": {
+      "title": "SafetyBoard",
+      "description": "Shared accident-free base date and milestone target controlled by admins",
+      "type": "object",
+      "properties": {
+        "baseAccidentDate": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\+09:00|Z)$",
+          "maxLength": 32
+        },
+        "baseDateLabel": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 50
+        },
+        "targetGoalDays": {
+          "type": "integer"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "updatedByName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["baseAccidentDate", "baseDateLabel", "targetGoalDays", "updatedByUid", "updatedByName", "updatedAt"]
+    },
+    "UsageStats": {
+      "title": "UsageStats",
+      "description": "Daily aggregated non-PII page view and feature usage counters",
+      "type": "object",
+      "properties": {
+        "dateKey": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "maxLength": 10
+        },
+        "pageViews": { "type": "integer" },
+        "counterViews": { "type": "integer" },
+        "introViews": { "type": "integer" },
+        "manualViews": { "type": "integer" },
+        "audioPlays": { "type": "integer" },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["dateKey", "pageViews", "counterViews", "introViews", "manualViews", "audioPlays", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/private/profile": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Strictly owner-only PII profile record"
+    },
+    "/members/{userId}": {
+      "schema": { "$ref": "#/entities/MemberRecord" },
+      "description": "Non-PII member directory record readable only by owner and single admin"
+    },
+    "/users/{userId}/preferences/settings": {
+      "schema": { "$ref": "#/entities/UserPreferences" },
+      "description": "Per-user saved name, active tab, and manual category preference"
+    },
+    "/users/{userId}/dailyChecklists/{dateKey}": {
+      "schema": { "$ref": "#/entities/DailyChecklist" },
+      "description": "Per-user daily checklist state keyed by YYYY-MM-DD"
+    },
+    "/users/{userId}/dailyPledges/{dateKey}": {
+      "schema": { "$ref": "#/entities/DailyPledge" },
+      "description": "Per-user daily pledge confirmation keyed by YYYY-MM-DD"
+    },
+    "/dailySummaries/{dateKey}": {
+      "schema": { "$ref": "#/entities/DailySummary" },
+      "description": "Team-wide daily safety pledge count and recent non-PII badges"
+    },
+    "/dailySummaries/{dateKey}/pledges/{pledgeUid}": {
+      "schema": { "$ref": "#/entities/DailyPledge" },
+      "description": "Per-member pledge submission under a given dateKey used for atomic aggregation"
+    },
+    "/safetyBoard/{boardId}": {
+      "schema": { "$ref": "#/entities/SafetyBoard" },
+      "description": "Shared accident-free counter base date and goal configuration (boardId = current)"
+    },
+    "/usageStats/{dateKey}": {
+      "schema": { "$ref": "#/entities/UsageStats" },
+      "description": "Daily non-PII page visit and tab/audio usage counters readable by admin"
+    }
+  }
+}

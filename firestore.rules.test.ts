@@ -1,0 +1,242 @@
+/**
+ * Security Rules Unit Specification (Phase 0 TDD)
+ * Verifies the "Dirty Dozen" adversarial payloads against firestore.rules.
+ * Compatible with @firebase/rules-unit-testing when run against Firebase Emulator.
+ */
+
+export interface DirtyDozenCase {
+  id: number;
+  name: string;
+  targetPath: string;
+  operation: 'get' | 'list' | 'create' | 'update' | 'delete';
+  auth: { uid: string; email?: string; email_verified?: boolean } | null;
+  payload?: Record<string, unknown>;
+  expected: 'PERMISSION_DENIED';
+}
+
+export const DIRTY_DOZEN_PAYLOADS: DirtyDozenCase[] = [
+  {
+    id: 1,
+    name: 'Unverified email creating private profile',
+    targetPath: 'users/u1/private/profile',
+    operation: 'create',
+    auth: { uid: 'u1', email: 'u1@example.com', email_verified: false },
+    payload: { uid: 'u1', email: 'u1@example.com', displayName: 'Tester', role: 'member' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 2,
+    name: 'Role self-escalation to admin on profile create',
+    targetPath: 'users/u1/private/profile',
+    operation: 'create',
+    auth: { uid: 'u1', email: 'u1@example.com', email_verified: true },
+    payload: { uid: 'u1', email: 'u1@example.com', displayName: 'Tester', role: 'admin' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 3,
+    name: 'Cross-user PII profile read',
+    targetPath: 'users/u1/private/profile',
+    operation: 'get',
+    auth: { uid: 'u2', email: 'u2@example.com', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 4,
+    name: 'Shadow ghost field injection in preferences',
+    targetPath: 'users/u1/preferences/settings',
+    operation: 'create',
+    auth: { uid: 'u1', email: 'u1@example.com', email_verified: true },
+    payload: {
+      uid: 'u1',
+      memberName: '홍길동',
+      selectedManualId: 'chainsaw',
+      activeTab: 'counter',
+      ghostAdminFlag: true,
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 5,
+    name: 'Incomplete 5-item checklist in pledge submission',
+    targetPath: 'users/u1/dailyPledges/2026-11-22',
+    operation: 'create',
+    auth: { uid: 'u1', email: 'u1@example.com', email_verified: true },
+    payload: {
+      uid: 'u1',
+      dateKey: '2026-11-22',
+      memberName: '홍길동',
+      timeLabel: '09:00',
+      checkedIds: ['check-1', 'check-2', 'check-3'],
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 6,
+    name: 'UID spoofing in team daily pledge subcollection',
+    targetPath: 'dailySummaries/2026-11-22/pledges/u1',
+    operation: 'create',
+    auth: { uid: 'u2', email: 'u2@example.com', email_verified: true },
+    payload: {
+      uid: 'u1',
+      dateKey: '2026-11-22',
+      memberName: '스푸핑',
+      timeLabel: '09:00',
+      checkedIds: ['check-1', 'check-2', 'check-3', 'check-4', 'check-5'],
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 7,
+    name: 'Standalone DailySummary count inflation without pledge proof',
+    targetPath: 'dailySummaries/2026-11-22',
+    operation: 'create',
+    auth: { uid: 'u1', email: 'u1@example.com', email_verified: true },
+    payload: {
+      dateKey: '2026-11-22',
+      pledgeCount: 99,
+      recentNames: ['가짜 (09:00)'],
+      lastMemberName: '가짜',
+      lastPledgeTime: '09:00',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 8,
+    name: 'Non-admin modifying shared SafetyBoard accident base date',
+    targetPath: 'safetyBoard/current',
+    operation: 'update',
+    auth: { uid: 'u1', email: 'member@example.com', email_verified: true },
+    payload: {
+      baseAccidentDate: '2020-01-01T00:00:00+09:00',
+      baseDateLabel: '2020년 1월 1일 (00시 기준)',
+      targetGoalDays: 30,
+      updatedByUid: 'u1',
+      updatedByName: '일반단원',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 9,
+    name: 'Admin email claim with email_verified false spoofing',
+    targetPath: 'safetyBoard/current',
+    operation: 'update',
+    auth: { uid: 'attacker', email: 'aiya1440@gmail.com', email_verified: false },
+    payload: {
+      baseAccidentDate: '2020-01-01T00:00:00+09:00',
+      baseDateLabel: '2020년 1월 1일 (00시 기준)',
+      targetGoalDays: 30,
+      updatedByUid: 'attacker',
+      updatedByName: '공격자',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 10,
+    name: 'Forged backdated timestamp on DailyChecklist',
+    targetPath: 'users/u1/dailyChecklists/2026-11-22',
+    operation: 'create',
+    auth: { uid: 'u1', email: 'u1@example.com', email_verified: true },
+    payload: {
+      uid: 'u1',
+      dateKey: '2026-11-22',
+      checkedIds: ['check-1'],
+      updatedAt: '2020-01-01T00:00:00Z',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 11,
+    name: 'Oversized memberName string (>6 chars) resource poisoning',
+    targetPath: 'users/u1/preferences/settings',
+    operation: 'create',
+    auth: { uid: 'u1', email: 'u1@example.com', email_verified: true },
+    payload: {
+      uid: 'u1',
+      memberName: '홍길동대원입니다',
+      selectedManualId: 'chainsaw',
+      activeTab: 'manual',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 12,
+    name: 'Unauthorized list scraping across users dailyPledges',
+    targetPath: 'users/u1/dailyPledges',
+    operation: 'list',
+    auth: { uid: 'u2', email: 'u2@example.com', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 13,
+    name: 'Cross-user read on /members/{userId}',
+    targetPath: 'members/u1',
+    operation: 'get',
+    auth: { uid: 'u2', email: 'u2@example.com', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 14,
+    name: 'Non-admin listing /members directory',
+    targetPath: 'members',
+    operation: 'list',
+    auth: { uid: 'u1', email: 'member@example.com', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 15,
+    name: 'Non-admin listing /dailySummaries collection',
+    targetPath: 'dailySummaries',
+    operation: 'list',
+    auth: { uid: 'u1', email: 'member@example.com', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 16,
+    name: 'Non-admin deleting a member record',
+    targetPath: 'members/u2',
+    operation: 'delete',
+    auth: { uid: 'u1', email: 'member@example.com', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 17,
+    name: 'Non-admin deleting another user pledge record',
+    targetPath: 'dailySummaries/2026-11-28/pledges/u2',
+    operation: 'delete',
+    auth: { uid: 'u1', email: 'member@example.com', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 18,
+    name: 'Non-admin listing /usageStats analytics collection',
+    targetPath: 'usageStats',
+    operation: 'list',
+    auth: { uid: 'u1', email: 'member@example.com', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 19,
+    name: 'Verified member inflating UsageStats pageViews by +1000',
+    targetPath: 'usageStats/2026-11-29',
+    operation: 'create',
+    auth: { uid: 'u1', email: 'member@example.com', email_verified: true },
+    payload: {
+      dateKey: '2026-11-29',
+      pageViews: 1000,
+      counterViews: 0,
+      introViews: 0,
+      manualViews: 0,
+      audioPlays: 0,
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 20,
+    name: 'Admin attempting to delete own protected /members/{adminUid} record',
+    targetPath: 'members/admin1',
+    operation: 'delete',
+    auth: { uid: 'admin1', email: 'aiya1440@gmail.com', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+];
