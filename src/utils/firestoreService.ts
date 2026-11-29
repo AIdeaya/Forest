@@ -100,6 +100,14 @@ export function formatKstDateInputs(dateInput: string): {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
+  const probe = new Date(Date.UTC(year, month - 1, day));
+  if (
+    probe.getUTCFullYear() !== year ||
+    probe.getUTCMonth() + 1 !== month ||
+    probe.getUTCDate() !== day
+  ) {
+    throw new Error('존재하지 않는 날짜입니다. 달력에서 올바른 날짜를 선택해 주십시오.');
+  }
   const isoString = `${match[1]}-${match[2]}-${match[3]}T00:00:00+09:00`;
   const shortLabel = `${year}년 ${month}월 ${day}일`;
   const fullLabel = `${shortLabel} (00시 기준)`.slice(0, MAX_BOARD_LABEL_LENGTH);

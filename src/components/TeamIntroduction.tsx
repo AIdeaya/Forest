@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ShieldCheck, ArrowRight, CheckCircle2, ImageOff } from 'lucide-react';
+import teamSafetyImg from '../assets/images/forest_safety_team_1794133757154.jpg';
 
 interface TeamIntroductionProps {
   onGoToManual: () => void;
@@ -47,7 +48,7 @@ export const TeamIntroduction: React.FC<TeamIntroductionProps> = ({
             </div>
           ) : (
             <img
-              src="/src/assets/images/forest_safety_team_1794133757154.jpg"
+              src={teamSafetyImg}
               alt="산림재난대응단 단원들이 안전모와 안전조끼를 착용하고 산림 현장에서 당당하게 서 있는 모습"
               className="w-full h-full object-cover"
               loading="lazy"

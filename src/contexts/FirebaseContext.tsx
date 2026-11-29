@@ -6,7 +6,7 @@ import {
   googleProvider,
   testConnection,
 } from '../firebase';
-import { getLocalDateKey } from '../utils/browserStorage';
+import { clearUserSessionStorage, getLocalDateKey } from '../utils/browserStorage';
 import {
   DailySummaryRecord,
   DEFAULT_BASE_ACCIDENT_DATE,
@@ -139,6 +139,7 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setAuthError(null);
     try {
       await signOut(auth);
+      clearUserSessionStorage();
     } catch {
       setAuthError('로그아웃 중 오류가 발생했습니다.');
     }

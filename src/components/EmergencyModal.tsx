@@ -18,6 +18,8 @@ export const EmergencyModal: React.FC<EmergencyModalProps> = ({
     if (!isOpen) return;
 
     previousFocusRef.current = document.activeElement as HTMLElement | null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
 
     const focusTimer = window.setTimeout(() => {
       closeButtonRef.current?.focus();
@@ -59,6 +61,7 @@ export const EmergencyModal: React.FC<EmergencyModalProps> = ({
     return () => {
       window.clearTimeout(focusTimer);
       document.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = previousOverflow;
       previousFocusRef.current?.focus?.();
     };
   }, [isOpen, onClose]);

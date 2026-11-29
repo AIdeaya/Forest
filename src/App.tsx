@@ -13,7 +13,7 @@ import { AdminDashboard } from './components/AdminDashboard';
 import { BottomNavBar } from './components/BottomNavBar';
 import { EmergencyModal } from './components/EmergencyModal';
 import { ActiveTab } from './types';
-import { getSavedActiveTab, getSavedManualId, getSavedMemberName, saveActiveTab } from './utils/browserStorage';
+import { getSavedActiveTab, getSavedManualId, getSavedMemberName, pruneOldDailyRecords, saveActiveTab } from './utils/browserStorage';
 import { MANUAL_DATA } from './data/manualData';
 import { useFirebase } from './contexts/FirebaseContext';
 import { saveUserPreferences, recordUsageEvent } from './utils/firestoreService';
@@ -24,6 +24,10 @@ export default function App() {
   const [isEmergencyOpen, setIsEmergencyOpen] = useState<boolean>(false);
   const [showScrollTop, setShowScrollTop] = useState<boolean>(false);
   const lastTrackedSessionRef = React.useRef<string>('');
+
+  useEffect(() => {
+    pruneOldDailyRecords(7);
+  }, []);
 
   useEffect(() => {
     const handleScroll = () => {

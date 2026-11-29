@@ -98,7 +98,21 @@ export async function fetchMasanHappoWeather(): Promise<MasanWeatherData> {
     `&current=temperature_2m,relative_humidity_2m,apparent_temperature,wind_speed_10m,wind_direction_10m,wind_gusts_10m` +
     `&wind_speed_unit=ms&timezone=Asia%2FSeoul`;
 
-  const response = await fetch(url, { cache: 'no-store' });
+  const controller = new AbortController();
+  const timeoutId = globalThis.setTimeout(() => controller.abort(), 8000);
+
+  let response: Response;
+  try {
+    response = await fetch(url, { cache: 'no-store', signal: controller.signal });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new Error('기상 서버 응답이 지연되고 있습니다. 잠시 후 다시 시도해 주세요.');
+    }
+    throw err;
+  } finally {
+    globalThis.clearTimeout(timeoutId);
+  }
+
   if (!response.ok) {
     throw new Error(`기상 API 응답 오류 (${response.status})`);
   }
@@ -109,16 +123,33 @@ export async function fetchMasanHappoWeather(): Promise<MasanWeatherData> {
     throw new Error('실시간 기상 데이터가 비어 있습니다.');
   }
 
-  const temperature = Number(current.temperature_2m);
-  const apparentTemperature = Number(current.apparent_temperature);
-  const humidity = Math.round(Number(current.relative_humidity_2m));
-  const windSpeed = Number(Number(current.wind_speed_10m).toFixed(1));
-  const windDirectionDeg = Number(current.wind_direction_10m);
-  const windGusts = Number(Number(current.wind_gusts_10m).toFixed(1));
+  const rawTemp = Number(current.temperature_2m);
+  const rawApparent = Number(current.apparent_temperature);
+  const rawHumidity = Number(current.relative_humidity_2m);
+  const rawWindSpeed = Number(current.wind_speed_10m);
+  const rawWindDir = Number(current.wind_direction_10m);
+  const rawWindGusts = Number(current.wind_gusts_10m);
+
+  if (
+    !Number.isFinite(rawTemp) ||
+    !Number.isFinite(rawHumidity) ||
+    !Number.isFinite(rawWindSpeed)
+  ) {
+    throw new Error('수신된 기상 수치 형식이 올바르지 않습니다.');
+  }
+
+  const temperature = rawTemp;
+  const apparentTemperature = Number.isFinite(rawApparent) ? rawApparent : rawTemp;
+  const humidity = Math.max(0, Math.min(100, Math.round(rawHumidity)));
+  const windSpeed = Math.max(0, Number(rawWindSpeed.toFixed(1)));
+  const windDirectionDeg = Number.isFinite(rawWindDir) ? rawWindDir : 0;
+  const windGusts = Number.isFinite(rawWindGusts)
+    ? Math.max(0, Number(rawWindGusts.toFixed(1)))
+    : windSpeed;
   const windDirectionText = degreesToKoreanCompass(windDirectionDeg);
 
   // Format ISO time e.g. "2026-11-15T17:00" -> "17:00 기준"
-  const rawTime: string = current.time || '';
+  const rawTime: string = typeof current.time === 'string' ? current.time : '';
   const timePart = rawTime.includes('T') ? rawTime.split('T')[1].slice(0, 5) : '';
   const observedTime = timePart ? `${timePart} 관측` : '실시간 관측';
 

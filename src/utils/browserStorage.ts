@@ -135,6 +135,72 @@ export function saveDailyPledge(dateKey: string, record: DailyPledgeRecord): voi
   }
 }
 
+export function clearDailyPledge(dateKey: string): void {
+  try {
+    localStorage.removeItem(`${PLEDGE_PREFIX}${dateKey}`);
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
+export function pruneOldDailyRecords(daysToKeep = 7): void {
+  try {
+    const cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() - Math.max(1, daysToKeep));
+    const cutoffKey = getLocalDateKey(cutoff);
+    const keysToRemove: string[] = [];
+
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (!key) continue;
+      if (key.startsWith(CHECKLIST_PREFIX)) {
+        const datePart = key.slice(CHECKLIST_PREFIX.length);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(datePart) && datePart < cutoffKey) {
+          keysToRemove.push(key);
+        }
+      } else if (key.startsWith(PLEDGE_PREFIX)) {
+        const datePart = key.slice(PLEDGE_PREFIX.length);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(datePart) && datePart < cutoffKey) {
+          keysToRemove.push(key);
+        }
+      }
+    }
+
+    keysToRemove.forEach((key) => localStorage.removeItem(key));
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
+export function clearUserSessionStorage(): void {
+  try {
+    localStorage.removeItem(MEMBER_NAME_KEY);
+    const localKeysToRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (key && (key.startsWith(CHECKLIST_PREFIX) || key.startsWith(PLEDGE_PREFIX))) {
+        localKeysToRemove.push(key);
+      }
+    }
+    localKeysToRemove.forEach((key) => localStorage.removeItem(key));
+  } catch {
+    // Ignore localStorage access errors
+  }
+
+  try {
+    const sessionKeysToRemove: string[] = [];
+    for (let i = 0; i < sessionStorage.length; i += 1) {
+      const key = sessionStorage.key(i);
+      if (key && key.startsWith('forest_visit_')) {
+        sessionKeysToRemove.push(key);
+      }
+    }
+    sessionKeysToRemove.forEach((key) => sessionStorage.removeItem(key));
+  } catch {
+    // Ignore sessionStorage access errors
+  }
+}
+
 export function getCachedWeather(): CachedWeatherRecord | null {
   try {
     const raw = localStorage.getItem(WEATHER_CACHE_KEY);

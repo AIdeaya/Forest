@@ -19,10 +19,12 @@ import {
 } from 'lucide-react';
 import { MANUAL_DATA, INITIAL_CHECKLIST } from '../data/manualData';
 import { ManualCategory } from '../types';
+import equipmentManualImg from '../assets/images/forest_equipment_manual_1794133757097.jpg';
 import { getManualAudioCacheKey } from '../utils/ttsScript';
 import {
+  clearDailyPledge,
+  clearUserSessionStorage,
   getCachedAudioBlob,
-  getLocalDateKey,
   getSavedChecklistCheckedIds,
   getSavedDailyPledge,
   getSavedManualId,
@@ -75,6 +77,8 @@ export const SafetyManual: React.FC<SafetyManualProps> = ({ onBackToCounter }) =
   const audioCacheRef = useRef<Record<string, string>>({});
   const activeRequestIdRef = useRef<number>(0);
   const nameSyncTimerRef = useRef<number | null>(null);
+  const prevUidRef = useRef<string | null>(null);
+  const syncedFromFirestoreRef = useRef<boolean>(false);
 
   const stopAudio = () => {
     activeRequestIdRef.current += 1;
@@ -135,34 +139,56 @@ export const SafetyManual: React.FC<SafetyManualProps> = ({ onBackToCounter }) =
     };
   }, []);
 
-  // Restore saved member name, daily checklist progress, and pledge status on mount
+  // Restore saved member name, daily checklist progress, and pledge status (re-runs cleanly across midnight)
   useEffect(() => {
-    const today = getLocalDateKey();
-    const savedName = getSavedMemberName();
-    const savedPledge = getSavedDailyPledge(today);
+    const savedName = getSavedMemberName().slice(0, MAX_MEMBER_NAME_LENGTH);
+    const savedPledge = getSavedDailyPledge(todayKey);
+
+    setPledgeSyncInfo(null);
+    setPledgeError(null);
 
     if (savedPledge) {
       setIsPledged(true);
       setPledgeName(savedPledge.name || savedName || '대응단원');
       setPledgeTimestamp(savedPledge.time || '');
-      setChecklist((prev) => prev.map((item) => ({ ...item, checked: true })));
+      setChecklist(INITIAL_CHECKLIST.map((item) => ({ ...item, checked: true })));
     } else {
+      setIsPledged(false);
+      setPledgeTimestamp('');
       if (savedName) {
         setPledgeName(savedName);
       }
 
-      const savedCheckedIds = getSavedChecklistCheckedIds(today);
+      const savedCheckedIds = getSavedChecklistCheckedIds(todayKey);
       if (savedCheckedIds) {
-        setChecklist((prev) =>
-          prev.map((item) => ({
+        setChecklist(
+          INITIAL_CHECKLIST.map((item) => ({
             ...item,
             checked: savedCheckedIds.includes(item.id),
           }))
         );
+      } else {
+        setChecklist(INITIAL_CHECKLIST.map((item) => ({ ...item, checked: false })));
       }
     }
+  }, [todayKey]);
 
-    // Silently prefetch missing compressed MP3 manuals into IndexedDB for instant offline playback
+  const fetchManualAudio = async (manualId: string): Promise<Response> => {
+    const safeId = encodeURIComponent(manualId);
+    try {
+      const apiRes = await fetch(`/api/tts/manual/${safeId}`);
+      const contentType = apiRes.headers.get('content-type') || '';
+      if (apiRes.ok && !contentType.includes('text/html')) {
+        return apiRes;
+      }
+    } catch {
+      // Fall back to static bundled MP3 when no backend server is running
+    }
+    return fetch(`./audio/manuals/${safeId}.mp3`);
+  };
+
+  // Silently prefetch missing compressed MP3 manuals into IndexedDB for instant offline playback
+  useEffect(() => {
     let cancelled = false;
     const prefetchTimer = window.setTimeout(async () => {
       for (const item of MANUAL_DATA) {
@@ -171,8 +197,9 @@ export const SafetyManual: React.FC<SafetyManualProps> = ({ onBackToCounter }) =
         try {
           const cached = await getCachedAudioBlob(key);
           if (cached || cancelled) continue;
-          const res = await fetch(`/api/tts/manual/${encodeURIComponent(item.id)}`);
-          if (!res.ok || cancelled) continue;
+          const res = await fetchManualAudio(item.id);
+          const contentType = res.headers.get('content-type') || '';
+          if (!res.ok || contentType.includes('text/html') || cancelled) continue;
           const blob = await res.blob();
           if (blob.size > 0 && !cancelled) {
             await saveCachedAudioBlob(key, blob);
@@ -191,6 +218,29 @@ export const SafetyManual: React.FC<SafetyManualProps> = ({ onBackToCounter }) =
       }
     };
   }, []);
+
+  // Clear personal local data and reset form/pledge state when logging out or switching accounts
+  useEffect(() => {
+    if (!isAuthReady) return;
+    const nextUid = user && user.emailVerified ? user.uid : null;
+    const prevUid = prevUidRef.current;
+
+    if (prevUid !== null && prevUid !== nextUid) {
+      if (nameSyncTimerRef.current) {
+        window.clearTimeout(nameSyncTimerRef.current);
+        nameSyncTimerRef.current = null;
+      }
+      clearUserSessionStorage();
+      setPledgeName('');
+      setIsPledged(false);
+      setPledgeTimestamp('');
+      setPledgeSyncInfo(null);
+      setPledgeError(null);
+      setChecklist(INITIAL_CHECKLIST.map((item) => ({ ...item, checked: false })));
+    }
+
+    prevUidRef.current = nextUid;
+  }, [isAuthReady, user]);
 
   // Firestore real-time sync for preferences, today's checklist, and today's pledge when authenticated
   useEffect(() => {
@@ -223,8 +273,11 @@ export const SafetyManual: React.FC<SafetyManualProps> = ({ onBackToCounter }) =
       }
     });
 
+    syncedFromFirestoreRef.current = false;
+
     const unsubPledge = subscribeDailyPledge(user.uid, todayKey, (pledge) => {
       if (pledge) {
+        syncedFromFirestoreRef.current = true;
         setIsPledged(true);
         setPledgeName(pledge.memberName);
         setPledgeTimestamp(pledge.timeLabel);
@@ -235,6 +288,12 @@ export const SafetyManual: React.FC<SafetyManualProps> = ({ onBackToCounter }) =
           time: pledge.timeLabel,
         });
         setChecklist((prev) => prev.map((item) => ({ ...item, checked: true })));
+      } else if (syncedFromFirestoreRef.current) {
+        syncedFromFirestoreRef.current = false;
+        clearDailyPledge(todayKey);
+        setIsPledged(false);
+        setPledgeTimestamp('');
+        setPledgeSyncInfo(null);
       }
     });
 
@@ -247,19 +306,18 @@ export const SafetyManual: React.FC<SafetyManualProps> = ({ onBackToCounter }) =
 
   const toggleCheck = (id: string) => {
     setPledgeError(null);
-    const today = getLocalDateKey();
     let updatedIds: string[] = [];
     setChecklist((prev) => {
       const updated = prev.map((item) =>
         item.id === id ? { ...item, checked: !item.checked } : item
       );
       updatedIds = updated.filter((item) => item.checked).map((item) => item.id);
-      saveChecklistCheckedIds(today, updatedIds);
+      saveChecklistCheckedIds(todayKey, updatedIds);
       return updated;
     });
 
     if (user && user.emailVerified) {
-      void saveDailyChecklistToFirestore(user.uid, today, updatedIds).catch((err) =>
+      void saveDailyChecklistToFirestore(user.uid, todayKey, updatedIds).catch((err) =>
         console.warn('Checklist Firestore sync warning:', err)
       );
     }
@@ -369,7 +427,6 @@ export const SafetyManual: React.FC<SafetyManualProps> = ({ onBackToCounter }) =
     setPledgeError(null);
     setPledgeSyncInfo(null);
 
-    const today = getLocalDateKey();
     const nowTime = new Date().toLocaleTimeString('ko-KR', {
       hour: '2-digit',
       minute: '2-digit',
@@ -383,21 +440,21 @@ export const SafetyManual: React.FC<SafetyManualProps> = ({ onBackToCounter }) =
 
     const pledgeRecord = {
       name: finalName,
-      date: today,
+      date: todayKey,
       time: nowTime,
     };
 
     const allIds = checklist.map((item) => item.id);
     saveMemberName(cleanInputName);
-    saveChecklistCheckedIds(today, allIds);
-    saveDailyPledge(today, pledgeRecord);
+    saveChecklistCheckedIds(todayKey, allIds);
+    saveDailyPledge(todayKey, pledgeRecord);
 
     if (user && user.emailVerified) {
       setIsSubmittingPledge(true);
       try {
         await submitDailyPledgeTransaction({
           uid: user.uid,
-          dateKey: today,
+          dateKey: todayKey,
           memberName: finalName,
           timeLabel: nowTime,
           checkedIds: allIds,
@@ -454,9 +511,7 @@ export const SafetyManual: React.FC<SafetyManualProps> = ({ onBackToCounter }) =
     }
 
     const cacheKey = getManualAudioCacheKey(category.id);
-    void playAiVoice(cacheKey, () =>
-      fetch(`/api/tts/manual/${encodeURIComponent(category.id)}`)
-    );
+    void playAiVoice(cacheKey, () => fetchManualAudio(category.id));
   };
 
   const getCategoryIcon = (iconName: string) => {
@@ -514,7 +569,7 @@ export const SafetyManual: React.FC<SafetyManualProps> = ({ onBackToCounter }) =
             </div>
           ) : (
             <img
-              src="/src/assets/images/forest_equipment_manual_1794133757097.jpg"
+              src={equipmentManualImg}
               alt="안전모, 산림화, 방진장갑, 휴대용 소화기, 기계톱 보호대 등 필수 점검 장비"
               className="w-full h-full object-cover"
               loading="lazy"
@@ -815,13 +870,13 @@ export const SafetyManual: React.FC<SafetyManualProps> = ({ onBackToCounter }) =
               <div className="pt-2 flex flex-wrap justify-center gap-3">
                 <button
                   onClick={onBackToCounter}
-                  className="px-5 py-3 bg-yellow-400 hover:bg-yellow-300 text-green-950 font-black rounded-xl text-sm sm:text-base transition-transform active:scale-95"
+                  className="px-5 py-3 bg-yellow-400 hover:bg-yellow-300 text-green-950 font-black rounded-xl text-sm sm:text-base transition-transform active:scale-95 min-h-[44px]"
                 >
                   무사고 현황판 보러 가기
                 </button>
                 <button
                   onClick={() => setIsPledged(false)}
-                  className="px-4 py-3 bg-green-900 hover:bg-green-800 text-white font-bold rounded-xl text-xs sm:text-sm border border-green-600"
+                  className="px-4 py-3 bg-green-900 hover:bg-green-800 text-white font-bold rounded-xl text-xs sm:text-sm border border-green-600 min-h-[44px]"
                 >
                   서약 내용 다시 입력
                 </button>
@@ -847,9 +902,9 @@ export const SafetyManual: React.FC<SafetyManualProps> = ({ onBackToCounter }) =
                       type="button"
                       onClick={() => void signInWithGoogle()}
                       disabled={isSigningIn}
-                      className="px-3 py-2 rounded-lg bg-green-900 hover:bg-green-950 text-yellow-300 text-xs font-black flex items-center gap-1.5 min-h-[38px] shrink-0"
+                      className="px-3.5 py-2 rounded-lg bg-green-900 hover:bg-green-950 text-yellow-300 text-xs sm:text-sm font-black flex items-center gap-1.5 min-h-[44px] shrink-0"
                     >
-                      <LogIn className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <LogIn className="w-4 h-4 shrink-0" aria-hidden="true" />
                       <span>{isSigningIn ? '로그인 중...' : 'Google 로그인'}</span>
                     </button>
                   </div>
@@ -882,10 +937,12 @@ export const SafetyManual: React.FC<SafetyManualProps> = ({ onBackToCounter }) =
                       maxLength={MAX_MEMBER_NAME_LENGTH}
                       value={pledgeName}
                       onChange={(e) => {
-                        const value = e.target.value.slice(0, MAX_MEMBER_NAME_LENGTH);
+                        const value = e.target.value
+                          .replace(/\s{2,}/g, ' ')
+                          .slice(0, MAX_MEMBER_NAME_LENGTH);
                         setPledgeName(value);
                         setPledgeError(null);
-                        saveMemberName(value);
+                        saveMemberName(value.trim());
                         if (user && user.emailVerified) {
                           if (nameSyncTimerRef.current) {
                             window.clearTimeout(nameSyncTimerRef.current);
@@ -900,7 +957,7 @@ export const SafetyManual: React.FC<SafetyManualProps> = ({ onBackToCounter }) =
                         }
                       }}
                       placeholder="예: 홍길동 (1~6자 필수 입력)"
-                      className="w-full px-4 py-3 text-base sm:text-lg font-bold rounded-xl border-2 border-slate-400 focus:border-green-800 bg-white text-slate-900 placeholder:text-slate-600"
+                      className="w-full px-4 py-3 text-base sm:text-lg font-bold rounded-xl border-2 border-slate-400 focus:border-green-800 bg-white text-slate-900 placeholder:text-slate-600 min-h-[48px]"
                     />
                   </div>
 

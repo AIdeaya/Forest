@@ -350,7 +350,7 @@ export const AccidentFreeCounter: React.FC<AccidentFreeCounterProps> = ({
                 type="button"
                 onClick={() => void signInWithGoogle()}
                 disabled={isSigningIn}
-                className="px-3.5 py-2 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-green-950 text-xs sm:text-sm font-black flex items-center gap-1.5 min-h-[40px] shrink-0 disabled:opacity-70"
+                className="px-3.5 py-2 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-green-950 text-xs sm:text-sm font-black flex items-center gap-1.5 min-h-[44px] shrink-0 disabled:opacity-70"
               >
                 <LogIn className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>{isSigningIn ? '로그인 중...' : 'Google 로그인'}</span>
@@ -441,7 +441,7 @@ export const AccidentFreeCounter: React.FC<AccidentFreeCounterProps> = ({
               onClick={loadWeather}
               disabled={weatherLoading}
               title="창원시 마산합포구 실시간 기상 새로고침"
-              className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 border border-slate-400 active:scale-95 transition-all flex items-center justify-center gap-1.5 min-h-[42px] disabled:opacity-70 font-black text-xs sm:text-sm shrink-0"
+              className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 border border-slate-400 active:scale-95 transition-all flex items-center justify-center gap-1.5 min-h-[44px] disabled:opacity-70 font-black text-xs sm:text-sm shrink-0"
               aria-label="창원시 마산합포구 실시간 기상정보 새로고침"
             >
               <motion.div
