@@ -13,13 +13,12 @@ import {
   Trees,
   HeartPulse,
   Loader2,
-  ImageOff,
   LogIn,
   Users,
+  ExternalLink,
 } from 'lucide-react';
 import { MANUAL_DATA, INITIAL_CHECKLIST } from '../data/manualData';
 import { ManualCategory } from '../types';
-import equipmentManualImg from '../assets/images/forest_equipment_manual_1794133757097.jpg';
 import { getManualAudioCacheKey } from '../utils/ttsScript';
 import {
   clearDailyPledge,
@@ -70,7 +69,6 @@ export const SafetyManual: React.FC<SafetyManualProps> = ({ onBackToCounter }) =
   const [isSpeaking, setIsSpeaking] = useState<boolean>(false);
   const [isLoadingAudio, setIsLoadingAudio] = useState<boolean>(false);
   const [audioError, setAudioError] = useState<string | null>(null);
-  const [equipmentImgError, setEquipmentImgError] = useState<boolean>(false);
   const [pledgeError, setPledgeError] = useState<string | null>(null);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -550,43 +548,37 @@ export const SafetyManual: React.FC<SafetyManualProps> = ({ onBackToCounter }) =
         </p>
       </div>
 
-      {/* 2. Safety Equipment Photo Card */}
-      <div className="rounded-3xl overflow-hidden border-2 border-slate-300 shadow-sm bg-white">
-        <div className="relative aspect-[4/3] w-full bg-green-900">
-          {equipmentImgError ? (
-            <div
-              role="img"
-              aria-label="안전모, 산림화, 방진장갑, 휴대용 소화기, 기계톱 보호대 등 필수 점검 장비"
-              className="w-full h-full flex flex-col items-center justify-center p-6 pb-24 text-center bg-green-950 text-green-100"
-            >
-              <ImageOff className="w-10 h-10 text-yellow-300 mb-2" aria-hidden="true" />
-              <p className="text-sm sm:text-base font-bold text-yellow-300">
-                장비 사진을 불러오지 못했습니다
-              </p>
-              <p className="text-xs sm:text-sm text-white mt-1">
-                안전모, 산림화, 방진장갑, 휴대용 소화기, 기계톱 보호대 등 필수 점검 장비
-              </p>
-            </div>
-          ) : (
-            <img
-              src={equipmentManualImg}
-              alt="안전모, 산림화, 방진장갑, 휴대용 소화기, 기계톱 보호대 등 필수 점검 장비"
-              className="w-full h-full object-cover"
-              loading="lazy"
-              referrerPolicy="no-referrer"
-              onError={() => setEquipmentImgError(true)}
-            />
-          )}
-          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent flex items-end p-5 pointer-events-none">
-            <div className="text-white space-y-1">
-              <span className="text-xs font-black bg-yellow-400 text-green-950 px-2 py-0.5 rounded">
-                장비 점검 필수
-              </span>
-              <p className="text-base sm:text-lg font-black text-white">
-                "안전장비는 불편함이 아닌 생명을 지키는 갑옷입니다"
-              </p>
-            </div>
+      {/* 2. Safety Education YouTube Video Card */}
+      <div className="rounded-3xl overflow-hidden border-2 border-slate-300 shadow-sm bg-green-950">
+        <div className="relative aspect-video w-full bg-black">
+          <iframe
+            className="w-full h-full"
+            src="https://www.youtube.com/embed/AEmvaCOJ9bg?rel=0"
+            title="산림재난대응단 안전장비 및 현장 안전 교육 영상"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            referrerPolicy="strict-origin-when-cross-origin"
+            allowFullScreen
+            loading="lazy"
+          />
+        </div>
+        <div className="px-4 py-3.5 sm:px-5 bg-gradient-to-r from-green-950 to-green-900 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="space-y-1">
+            <span className="inline-block text-xs font-black bg-yellow-400 text-green-950 px-2 py-0.5 rounded">
+              장비 점검 필수 · 안전 교육 영상
+            </span>
+            <p className="text-sm sm:text-base font-black text-white break-keep">
+              "안전장비는 불편함이 아닌 생명을 지키는 갑옷입니다"
+            </p>
           </div>
+          <a
+            href="https://www.youtube.com/watch?v=AEmvaCOJ9bg"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-green-900 hover:bg-green-800 text-yellow-300 border border-green-700 text-xs font-black min-h-[44px] shrink-0"
+          >
+            <span>유튜브로 보기</span>
+            <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+          </a>
         </div>
       </div>
 

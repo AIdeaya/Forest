@@ -139,13 +139,25 @@ export const AccidentFreeCounter: React.FC<AccidentFreeCounterProps> = ({
   }, [safetyBoard.baseAccidentDate]);
 
   const targetGoalDays = Math.max(1, safetyBoard.targetGoalDays || 30);
+  const completedPhases = Math.floor(elapsed.days / targetGoalDays);
+  const currentPhase = completedPhases + 1;
+  const currentPhaseDays = elapsed.days % targetGoalDays;
+  const remainingPhaseDays = targetGoalDays - currentPhaseDays;
+  const cumulativeGoalDays = currentPhase * targetGoalDays;
   const progressPercent = Math.min(
     100,
-    Math.round((elapsed.days / targetGoalDays) * 100)
+    Math.round((currentPhaseDays / targetGoalDays) * 100)
   );
-  const baseDateShortTag = extractDateInputFromIso(safetyBoard.baseAccidentDate)
-    .slice(2)
-    .replaceAll('-', '.');
+  const rawBaseMs = new Date(safetyBoard.baseAccidentDate).getTime();
+  const validBaseDateMs = Number.isFinite(rawBaseMs)
+    ? rawBaseMs
+    : new Date('2026-10-30T00:00:00+09:00').getTime();
+  const phaseStartKst = new Date(
+    validBaseDateMs + completedPhases * targetGoalDays * 86_400_000 + 9 * 3_600_000
+  );
+  const phaseStartShortTag = `${String(phaseStartKst.getUTCFullYear()).slice(-2)}.${String(
+    phaseStartKst.getUTCMonth() + 1
+  ).padStart(2, '0')}.${String(phaseStartKst.getUTCDate()).padStart(2, '0')}`;
 
   return (
     <section className="space-y-6">
@@ -193,7 +205,7 @@ export const AccidentFreeCounter: React.FC<AccidentFreeCounterProps> = ({
 
           {/* Giant Days Display with modern matte 3D tactile block */}
           <div className="flex items-center justify-center gap-2.5 sm:gap-3">
-            <div className="inline-flex items-center justify-center min-w-[104px] sm:min-w-[132px] px-5 sm:px-7 py-2 sm:py-3 rounded-2xl bg-gradient-to-b from-[#173f29] to-[#0e2a1b] border border-[#2d6a47]/80 border-b-[6px] border-b-[#06150d] shadow-[0_14px_26px_-6px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.12)]">
+            <div className="inline-flex items-center justify-center min-w-[104px] sm:min-w-[132px] px-5 sm:px-7 py-2 sm:py-3 rounded-2xl bg-gradient-to-b from-[#18412a] to-[#0e291a] border border-yellow-400/55 border-b-[6px] border-b-[#6b4f07] shadow-[0_14px_26px_-6px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.12)]">
               <AnimatePresence mode="popLayout">
                 <motion.span
                   key={elapsed.days}
@@ -215,7 +227,7 @@ export const AccidentFreeCounter: React.FC<AccidentFreeCounterProps> = ({
           {/* Real-time Hours / Minutes / Seconds matte 3D segment cards */}
           <div className="mt-5 grid grid-cols-1 min-[240px]:grid-cols-3 gap-2.5 sm:gap-4 max-w-sm mx-auto">
             {/* Hours */}
-            <div className="bg-gradient-to-b from-[#153925] to-[#0c2417] border border-[#2b6243]/80 border-b-[5px] border-b-[#05120b] rounded-2xl p-2.5 sm:p-3.5 text-center shadow-[0_10px_20px_-6px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.1)]">
+            <div className="bg-gradient-to-b from-[#18412a] to-[#0e291a] border border-yellow-400/55 border-b-[5px] border-b-[#6b4f07] rounded-2xl p-2.5 sm:p-3.5 text-center shadow-[0_10px_22px_-6px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.12)]">
               <div className="text-2xl sm:text-3xl font-black text-[#fef08a] tracking-tight tabular-numbers leading-none [text-shadow:0_2px_0_rgba(113,63,18,0.85),0_6px_12px_rgba(0,0,0,0.4)]">
                 {String(elapsed.hours).padStart(2, '0')}
               </div>
@@ -225,7 +237,7 @@ export const AccidentFreeCounter: React.FC<AccidentFreeCounterProps> = ({
             </div>
 
             {/* Minutes */}
-            <div className="bg-gradient-to-b from-[#153925] to-[#0c2417] border border-[#2b6243]/80 border-b-[5px] border-b-[#05120b] rounded-2xl p-2.5 sm:p-3.5 text-center shadow-[0_10px_20px_-6px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.1)]">
+            <div className="bg-gradient-to-b from-[#18412a] to-[#0e291a] border border-yellow-400/55 border-b-[5px] border-b-[#6b4f07] rounded-2xl p-2.5 sm:p-3.5 text-center shadow-[0_10px_22px_-6px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.12)]">
               <div className="text-2xl sm:text-3xl font-black text-[#fef08a] tracking-tight tabular-numbers leading-none [text-shadow:0_2px_0_rgba(113,63,18,0.85),0_6px_12px_rgba(0,0,0,0.4)]">
                 {String(elapsed.minutes).padStart(2, '0')}
               </div>
@@ -258,7 +270,7 @@ export const AccidentFreeCounter: React.FC<AccidentFreeCounterProps> = ({
             <Clock className="w-5 h-5 text-yellow-400 shrink-0" aria-hidden="true" />
             <span>
               총 누적 무재해 시간:{' '}
-              <strong className="inline-flex items-center px-2.5 py-0.5 mx-0.5 rounded-lg bg-[#143724] border border-[#2d6a47]/75 border-b-[3px] border-b-[#06140c] shadow-[0_4px_10px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.08)] text-[#fde047] text-lg font-black tabular-numbers [text-shadow:0_1px_0_#713f12,0_3px_6px_rgba(0,0,0,0.4)]">
+              <strong className="inline-flex items-center px-2.5 py-0.5 mx-0.5 rounded-lg bg-gradient-to-b from-[#18412a] to-[#0e291a] border border-yellow-400/50 border-b-[3px] border-b-[#6b4f07] shadow-[0_4px_10px_rgba(0,0,0,0.4),inset_0_1px_0_rgba(255,255,255,0.1)] text-[#fde047] text-lg font-black tabular-numbers [text-shadow:0_1px_0_#713f12,0_3px_6px_rgba(0,0,0,0.4)]">
                 {elapsed.totalHours.toLocaleString()}
               </strong>
               시간 무사고 연속 근무 중
@@ -266,15 +278,22 @@ export const AccidentFreeCounter: React.FC<AccidentFreeCounterProps> = ({
           </div>
         </div>
 
-        {/* 1st Milestone Progress */}
+        {/* Milestone Progress (1차, 2차, 3차... sequential phases) */}
         <div className="bg-green-900/80 rounded-2xl p-4 border border-green-700 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2 text-sm sm:text-base font-bold">
-            <span className="flex items-center gap-1.5 text-yellow-300">
+            <span className="flex flex-wrap items-center gap-1.5 text-yellow-300">
               <Award className="w-5 h-5 shrink-0" aria-hidden="true" />
-              1차 무사고 목표 ({targetGoalDays}일 달성)
+              <span>
+                {currentPhase}차 무사고 목표 ({cumulativeGoalDays}일)
+              </span>
+              {completedPhases > 0 && (
+                <span className="text-xs font-black bg-yellow-400/20 text-yellow-200 border border-yellow-400/40 px-2 py-0.5 rounded-md">
+                  {completedPhases}차 달성 완료
+                </span>
+              )}
             </span>
             <span className="text-white tabular-numbers">
-              {progressPercent}% 달성 ({elapsed.days} / {targetGoalDays}일)
+              {progressPercent}% 달성 ({currentPhaseDays} / {targetGoalDays}일)
             </span>
           </div>
 
@@ -288,14 +307,14 @@ export const AccidentFreeCounter: React.FC<AccidentFreeCounterProps> = ({
             />
           </div>
 
-          <div className="flex justify-between text-xs text-green-300 font-semibold">
-            <span>시작 ({baseDateShortTag})</span>
+          <div className="flex flex-wrap justify-between gap-1 text-xs text-green-300 font-semibold">
+            <span>{currentPhase}차 시작 ({phaseStartShortTag})</span>
             <span>
-              {targetGoalDays - elapsed.days > 0
-                ? `1차 목표까지 ${targetGoalDays - elapsed.days}일 남음`
-                : '1차 목표 달성! 다음 목표 진행'}
+              {completedPhases > 0 && currentPhaseDays === 0
+                ? `${completedPhases}차 목표 달성! ${currentPhase}차 목표 시작`
+                : `${currentPhase}차 목표까지 ${remainingPhaseDays}일 남음`}
             </span>
-            <span>1차 목표 ({targetGoalDays}일)</span>
+            <span>{currentPhase}차 목표 ({cumulativeGoalDays}일)</span>
           </div>
         </div>
 

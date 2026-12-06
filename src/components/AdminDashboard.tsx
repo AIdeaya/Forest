@@ -629,22 +629,34 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToCounter 
             <label htmlFor="adminBaseDateInput" className="block text-xs sm:text-sm font-black text-slate-800 mb-1">
               기준일 (00시 기준)
             </label>
-            <input
-              id="adminBaseDateInput"
-              type="date"
-              required
-              max={todayKey}
-              value={draftBaseDate}
-              onChange={(e) => {
-                setDraftBaseDate(e.target.value);
-                setBoardSaveError(null);
-              }}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 text-slate-900 font-bold text-sm border-2 border-slate-300 focus:border-green-800 min-h-[44px]"
-            />
+            <div className="flex items-center gap-2">
+              <input
+                id="adminBaseDateInput"
+                type="date"
+                required
+                max={todayKey}
+                value={draftBaseDate}
+                onChange={(e) => {
+                  setDraftBaseDate(e.target.value);
+                  setBoardSaveError(null);
+                }}
+                className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl bg-slate-50 text-slate-900 font-bold text-sm border-2 border-slate-300 focus:border-green-800 min-h-[44px]"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  setDraftBaseDate(todayKey);
+                  setBoardSaveError(null);
+                }}
+                className="px-3 py-2.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 font-black text-xs sm:text-sm min-h-[44px] shrink-0"
+              >
+                오늘로 리셋
+              </button>
+            </div>
           </div>
           <div>
             <label htmlFor="adminGoalDaysInput" className="block text-xs sm:text-sm font-black text-slate-800 mb-1">
-              1차 목표 일수 (일)
+              차수별 목표 주기 (일)
             </label>
             <input
               id="adminGoalDaysInput"
@@ -670,7 +682,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToCounter 
 
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
           <p className="text-xs font-semibold text-slate-600">
-            저장하면 무사고 현황판의 기준일과 카운터가 즉시 반영됩니다.
+            기준일을 리셋·저장하면 1차 목표부터 다시 시작하며, 목표 주기 달성 시 2차·3차로 자동 이어집니다.
           </p>
           <button
             type="submit"
